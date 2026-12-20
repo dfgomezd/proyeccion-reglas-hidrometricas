@@ -284,6 +284,7 @@ function distancia(a, b) {
 }
 async function exportar(modo) {
   const bot = document.getElementById(modo === "png" ? "bPNG" : "bPDF"), txt = bot.textContent; bot.textContent = "Preparando…"; bot.disabled = true;
+  let restaurar = null;
   try {
     map.triggerRepaint(); await new Promise(r => map.once("idle", r));
     const W = 2480, H = 1754, F = "-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
@@ -298,8 +299,15 @@ async function exportar(modo) {
     c.strokeStyle = "#d9dee3"; c.lineWidth = 2; c.beginPath(); c.moveTo(M, 192); c.lineTo(W - M, 192); c.stroke();
     // mapa
     const mx = M, my = 222, mw = 1640, mh = H - my - 190;
-    const can = map.getCanvas(), cw = can.clientWidth, ch = can.clientHeight, k = can.width / cw;
-    const esc = Math.max(mw / cw, mh / ch), ox = (cw - mw / esc) / 2, oy = (ch - mh / esc) / 2;
+    // el mapa se vuelve a dibujar al tamaño de la lámina (no se amplía la captura): las etiquetas del fondo quedan a tamaño de pantalla
+    const can0 = map.getCanvas(), cw0 = can0.clientWidth, ch0 = can0.clientHeight, e0 = Math.max(mw / cw0, mh / ch0);
+    const fw = mw / e0, fh = mh / e0, x0 = (cw0 - fw) / 2, y0 = (ch0 - fh) / 2, tl = map.unproject([x0, y0]), br = map.unproject([x0 + fw, y0 + fh]);
+    const vista = {center: map.getCenter(), zoom: map.getZoom()}, pr0 = map.getPixelRatio(), cont = document.getElementById("map"), st0 = cont.getAttribute("style");
+    restaurar = () => { if (st0 == null) cont.removeAttribute("style"); else cont.setAttribute("style", st0); map.setPixelRatio(pr0); map.resize(); map.jumpTo(vista); };
+    const K = 2; cont.setAttribute("style", `position:absolute;left:0;top:0;width:${mw / K}px;height:${mh / K}px`);
+    map.setPixelRatio(K); map.resize(); map.fitBounds([[tl.lng, br.lat], [br.lng, tl.lat]], {padding:0, animate:false});
+    await new Promise(r => map.once("idle", r)); rotular();
+    const can = map.getCanvas(), k = can.width / can.clientWidth, esc = Math.min(mw / can.clientWidth, mh / can.clientHeight), ox = 0, oy = 0;
     c.save(); c.beginPath(); c.rect(mx, my, mw, mh); c.clip();
     c.drawImage(can, ox * k, oy * k, (mw / esc) * k, (mh / esc) * k, mx, my, mw, mh);
     const P = ll => { const p = map.project(ll); return [mx + (p.x - ox) * esc, my + (p.y - oy) * esc]; };
@@ -307,9 +315,9 @@ async function exportar(modo) {
     c.textAlign = "center"; c.lineJoin = "round";
     etiquetas.forEach(m => {
       const [x, y] = P(m.getLngLat()); if (x < mx + 40 || x > mx + mw - 40 || y < my + 30 || y > my + mh - 30) return;
-      const t = m.getElement().innerText.split("\n"); c.font = `700 25px ${F}`; c.lineWidth = 7; c.strokeStyle = "rgba(255,255,255,.92)";
-      c.strokeText(t[0], x, y - 4); c.fillStyle = "#1d2733"; c.fillText(t[0], x, y - 4);
-      if (t[1]) { c.font = `600 23px ${F}`; c.strokeText(t[1], x, y + 24); c.fillStyle = "#08306b"; c.fillText(t[1], x, y + 24); }
+      const t = m.getElement().innerText.split("\n"); c.font = `700 20px ${F}`; c.lineWidth = 5; c.strokeStyle = "rgba(255,255,255,.92)";
+      c.strokeText(t[0], x, y - 3); c.fillStyle = "#1d2733"; c.fillText(t[0], x, y - 3);
+      if (t[1]) { c.font = `600 18px ${F}`; c.strokeText(t[1], x, y + 18); c.fillStyle = "#08306b"; c.fillText(t[1], x, y + 18); }
     });
     // regla
     const [rx, ry] = P(sel.regla); c.save(); c.translate(rx, ry); c.rotate(Math.PI / 4); c.fillStyle = "#e31a1c"; c.strokeStyle = "#fff"; c.lineWidth = 4; c.fillRect(-13, -13, 26, 26); c.strokeRect(-13, -13, 26, 26); c.restore();
@@ -375,7 +383,7 @@ async function exportar(modo) {
     if (modo === "png") { const aa = document.createElement("a"); aa.href = url; aa.download = `lamina_${sel.id}_${nf(L).replace(",", "_")}m.png`; document.body.appendChild(aa); aa.click(); aa.remove(); }
     else { const im = document.getElementById("lamina"); im.src = url; await im.decode(); document.body.classList.add("imprimiendo"); window.print(); document.body.classList.remove("imprimiendo"); }
   } catch (e) { alert("No se pudo preparar la lámina: " + e.message); }
-  finally { bot.textContent = txt; bot.disabled = false; }
+  finally { if (restaurar) restaurar(); bot.textContent = txt; bot.disabled = false; }
 }
 
 async function iniciar() {
