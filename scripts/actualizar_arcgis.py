@@ -1,11 +1,13 @@
 """Pasa las lecturas de datos/lecturas.json a la capa alojada de ArcGIS Online que usa el dashboard:
 actualiza los puntos de las reglas (última lectura, fecha, cota, superficie y estado) y la tabla de lecturas diarias.
-Lo corre la tarea programada de GitHub después de actualizar_lecturas.py. Necesita la variable ARCGIS_API_KEY
-(secreto del repositorio) con permiso de edición sobre el ítem; sin ella solo muestra lo que cambiaría."""
+Lo corre la tarea programada de GitHub después de actualizar_lecturas.py. Necesita las variables ARCGIS_CLIENT_ID y
+ARCGIS_CLIENT_SECRET (secretos del repositorio: credenciales de OAuth 2.0 para aplicaciones, con permiso de edición
+sobre el ítem) o, en su lugar, ARCGIS_API_KEY; sin ellas solo muestra lo que cambiaría."""
 import json, os, sys, urllib.request, urllib.parse, datetime as dt
 ITEM = "c00905e3abf341e2b795f50de09b4cde"
 PORTAL = "https://www.arcgis.com/sharing/rest"
 KEY = os.environ.get("ARCGIS_API_KEY", "").strip()
+CID, CSEC = os.environ.get("ARCGIS_CLIENT_ID", "").strip(), os.environ.get("ARCGIS_CLIENT_SECRET", "").strip()
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 E = json.load(open(os.path.join(RAIZ, "datos", "estaciones.json")))["estaciones"]
 LEC = json.load(open(os.path.join(RAIZ, "datos", "lecturas.json")))["estaciones"]
@@ -28,9 +30,14 @@ for e in E:
     reglas[e["id"]] = dict(lectura=v, fecha=f, cota_agua=round(e["cero"] + v, 2), ha_actual=round(interp(v, e["niveles"], e["ha"])), estado=est, **u)
     serie[e["id"]] = {(e["id"], d): (e["nombre"], x) for d, x in s[-180:]}
 
+if not KEY and CID and CSEC:   # token de aplicación (dura 2 semanas; se pide uno nuevo en cada corrida)
+    t = json.load(urllib.request.urlopen(urllib.request.Request(f"{PORTAL}/oauth2/token", data=urllib.parse.urlencode(
+        dict(client_id=CID, client_secret=CSEC, grant_type="client_credentials", f="json")).encode()), timeout=60))
+    if "access_token" not in t: sys.exit(f"ArcGIS no entregó el token: {t.get('error', t)}")
+    KEY = t["access_token"]
 if not KEY:
     for k, r in reglas.items(): print(f"{k:18s} {r['fecha']} {r['lectura']:6.2f} m  {r['ha_actual']:6d} ha  {r['estado']}")
-    print("Sin ARCGIS_API_KEY: no se cambió nada en ArcGIS."); sys.exit(0)
+    print("Sin credenciales de ArcGIS: no se cambió nada."); sys.exit(0)
 
 
 def rest(url, **p):
