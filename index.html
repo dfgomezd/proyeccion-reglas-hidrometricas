@@ -54,6 +54,8 @@
   .etq span { font-weight:600; color:#08306b; }
   .regla { width:14px; height:14px; background:#e31a1c; border:2px solid #fff; transform:rotate(45deg); box-shadow:0 0 2px rgba(0,0,0,.6); }
   svg text { font-family:inherit; }
+  #lamina { display:none; }
+  @media print { @page { size:A4 landscape; margin:0; } body.imprimiendo #app { display:none; } body.imprimiendo #lamina { display:block; width:100%; } }
   footer { padding:12px 18px 18px; font-size:11.5px; color:var(--gris); line-height:1.5; }
   a { color:var(--azul); }
   @media (max-width: 860px) { #app { grid-template-columns:1fr; grid-template-rows:55vh auto; height:auto; } #mapa { grid-row:1; height:55vh; } #lado { grid-row:2; border-right:none; } #ubic { display:none; } }
@@ -96,6 +98,7 @@
     <div id="ubic"><div class="tt">Ubicación en Paraguay</div><svg id="svgubic" width="150" height="150"></svg></div>
   </main>
 </div>
+<img id="lamina" alt="Lámina para imprimir">
 <script>
 const nf = (v, d=2) => v == null || isNaN(v) ? "—" : new Intl.NumberFormat("es-PY", {minimumFractionDigits:d, maximumFractionDigits:d}).format(v);
 let NOINC = [], EST = [], LEC = {}, sel = null, L = null, map, etiquetas = [], marcaRegla = null, DEP = null;
@@ -191,10 +194,14 @@ function ficha() {
     </div>
     <input type="range" id="desliz" min="${n[0]}" max="${n[n.length-1]}" step="0.01" value="${L}">
     <div class="nota" style="display:flex;justify-content:space-between"><span>${nf(n[0])} m</span><span>${nf(n[n.length-1])} m</span></div>
-    <div class="botones"><button data-d="0">Lectura actual</button><button data-d="0.5">+0,5 m</button><button data-d="1">+1,0 m</button><button data-d="-0.5">−0,5 m</button></div>`;
+    <div class="botones"><button data-d="0">Lectura actual</button><button data-d="0.5">+0,5 m</button><button data-d="1">+1,0 m</button><button data-d="-0.5">−0,5 m</button></div>
+    <div class="botones exportar" style="margin-top:8px"><button id="bPNG">Descargar lámina (PNG)</button><button id="bPDF">Imprimir o guardar PDF</button></div>
+    <div class="nota" style="margin-top:4px">La lámina usa la vista actual del mapa, la regla y la lectura elegidas.</div>`;
+  document.getElementById("bPNG").onclick = () => exportar("png");
+  document.getElementById("bPDF").onclick = () => exportar("pdf");
   const d = document.getElementById("desliz");
   d.oninput = () => { L = +d.value; pintar(); };
-  document.querySelectorAll(".botones button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".botones:not(.exportar) button").forEach(b => b.onclick = () => {
     const base = ultima(sel.id) ? ultima(sel.id).valor : n[0];
     L = Math.min(Math.max(base + +b.dataset.d, n[0]), n[n.length-1]); d.value = L; pintar();
   });
@@ -261,6 +268,116 @@ function ubicacion() {
   svg.innerHTML = g;
 }
 
+// ---- lámina para imprimir: A4 apaisada, 2480 × 1754 px (≈ 212 ppp)
+function envolver(ctx, texto, ancho) {
+  const lineas = []; let l = "";
+  texto.split(/\s+/).forEach(w => { const t = l ? l + " " + w : w; if (ctx.measureText(t).width > ancho && l) { lineas.push(l); l = w; } else l = t; });
+  if (l) lineas.push(l); return lineas;
+}
+function parrafo(ctx, texto, x, y, ancho, alto, max) {
+  let ls = envolver(ctx, texto, ancho); if (max && ls.length > max) { ls = ls.slice(0, max); ls[max - 1] = ls[max - 1].replace(/\s*\S*$/, " …"); }
+  ls.forEach((l, i) => ctx.fillText(l, x, y + i * alto)); return y + ls.length * alto;
+}
+function distancia(a, b) {
+  const R = 6371008.8, r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lng - a.lng) * r;
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h));
+}
+async function exportar(modo) {
+  const bot = document.getElementById(modo === "png" ? "bPNG" : "bPDF"), txt = bot.textContent; bot.textContent = "Preparando…"; bot.disabled = true;
+  try {
+    map.triggerRepaint(); await new Promise(r => map.once("idle", r));
+    const W = 2480, H = 1754, F = "-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+    c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
+    const u = ultima(sel.id), hoy = u ? u.valor : L, M = 80;
+    // encabezado
+    c.fillStyle = "#1d2733"; c.font = `700 54px ${F}`; c.textBaseline = "alphabetic";
+    c.fillText(`${sel.nombre}: superficie bajo agua con una lectura de ${nf(L)} m`, M, 112);
+    c.fillStyle = "#5b6773"; c.font = `400 30px ${F}`;
+    c.fillText(`Proyección topográfica del nivel en la regla hidrométrica de ${sel.nombre} (${sel.departamento}). Cota del agua ${nf(sel.cero + L)} m (${sel.datum}).` + (u ? ` Última lectura SIAGUA: ${nf(u.valor)} m, ${u.fecha.split("-").reverse().join("-")}.` : ""), M, 160);
+    c.strokeStyle = "#d9dee3"; c.lineWidth = 2; c.beginPath(); c.moveTo(M, 192); c.lineTo(W - M, 192); c.stroke();
+    // mapa
+    const mx = M, my = 222, mw = 1640, mh = H - my - 190;
+    const can = map.getCanvas(), cw = can.clientWidth, ch = can.clientHeight, k = can.width / cw;
+    const esc = Math.max(mw / cw, mh / ch), ox = (cw - mw / esc) / 2, oy = (ch - mh / esc) / 2;
+    c.save(); c.beginPath(); c.rect(mx, my, mw, mh); c.clip();
+    c.drawImage(can, ox * k, oy * k, (mw / esc) * k, (mh / esc) * k, mx, my, mw, mh);
+    const P = ll => { const p = map.project(ll); return [mx + (p.x - ox) * esc, my + (p.y - oy) * esc]; };
+    // etiquetas de localidades (las mismas que el mapa)
+    c.textAlign = "center"; c.lineJoin = "round";
+    etiquetas.forEach(m => {
+      const [x, y] = P(m.getLngLat()); if (x < mx + 40 || x > mx + mw - 40 || y < my + 30 || y > my + mh - 30) return;
+      const t = m.getElement().innerText.split("\n"); c.font = `700 25px ${F}`; c.lineWidth = 7; c.strokeStyle = "rgba(255,255,255,.92)";
+      c.strokeText(t[0], x, y - 4); c.fillStyle = "#1d2733"; c.fillText(t[0], x, y - 4);
+      if (t[1]) { c.font = `600 23px ${F}`; c.strokeText(t[1], x, y + 24); c.fillStyle = "#08306b"; c.fillText(t[1], x, y + 24); }
+    });
+    // regla
+    const [rx, ry] = P(sel.regla); c.save(); c.translate(rx, ry); c.rotate(Math.PI / 4); c.fillStyle = "#e31a1c"; c.strokeStyle = "#fff"; c.lineWidth = 4; c.fillRect(-13, -13, 26, 26); c.strokeRect(-13, -13, 26, 26); c.restore();
+    c.restore(); c.strokeStyle = "#1d2733"; c.lineWidth = 2; c.strokeRect(mx, my, mw, mh);
+    // norte
+    c.save(); c.translate(mx + mw - 60, my + 70); c.fillStyle = "rgba(255,255,255,.9)"; c.beginPath(); c.arc(0, 0, 44, 0, 2 * Math.PI); c.fill();
+    c.fillStyle = "#1d2733"; c.beginPath(); c.moveTo(0, -32); c.lineTo(15, 18); c.lineTo(0, 8); c.lineTo(-15, 18); c.closePath(); c.fill();
+    c.font = `700 22px ${F}`; c.textAlign = "center"; c.fillText("N", 0, 40); c.restore();
+    // escala
+    const a = map.unproject([ox, oy + (mh / esc) / 2]), b = map.unproject([ox + mw / esc, oy + (mh / esc) / 2]), mpp = distancia(a, b) / mw;
+    const objetivo = mpp * mw / 5, pot = 10 ** Math.floor(Math.log10(objetivo)), largo = [1, 2, 5, 10].map(f => f * pot).filter(v => v <= objetivo).pop(), px = largo / mpp;
+    const sx = mx + mw - px - 110, sy = my + mh - 50; c.fillStyle = "rgba(255,255,255,.9)"; c.fillRect(sx - 30, sy - 44, px + 100, 66);
+    c.fillStyle = "#1d2733"; c.fillRect(sx, sy, px / 2, 10); c.strokeStyle = "#1d2733"; c.lineWidth = 2; c.strokeRect(sx, sy, px, 10);
+    c.font = `600 22px ${F}`; c.textAlign = "center"; c.fillText("0", sx, sy - 10); c.fillText(largo >= 1000 ? nf(largo / 1000, largo % 1000 ? 1 : 0) + " km" : largo + " m", sx + px, sy - 10);
+    // leyenda dentro del mapa
+    const items = [["#08306b", "Cauce en aguas bajas"], ["#2171b5", `Bajo agua con la lectura actual (${nf(Math.min(hoy, L))} m)`]];
+    if (L > hoy + 0.005) items.push(["#6baed6", `Se suma hasta ${nf(L)} m`]);
+    items.push(["regla", "Regla hidrométrica"]);
+    c.font = `400 24px ${F}`; const lw = Math.max(...items.map(i => c.measureText(i[1]).width)) + 90, lh = 40 * items.length + 64;
+    c.fillStyle = "rgba(255,255,255,.93)"; c.fillRect(mx + 24, my + mh - lh - 24, lw, lh);
+    c.fillStyle = "#1d2733"; c.font = `700 25px ${F}`; c.textAlign = "left"; c.fillText("Leyenda", mx + 44, my + mh - lh + 18);
+    items.forEach(([col, t], i) => {
+      const y = my + mh - lh + 46 + i * 40;
+      if (col === "regla") { c.save(); c.translate(mx + 60, y + 11); c.rotate(Math.PI / 4); c.fillStyle = "#e31a1c"; c.fillRect(-9, -9, 18, 18); c.restore(); }
+      else { c.fillStyle = col; c.globalAlpha = .8; c.fillRect(mx + 44, y, 34, 22); c.globalAlpha = 1; }
+      c.fillStyle = "#1d2733"; c.font = `400 24px ${F}`; c.fillText(t, mx + 92, y + 19);
+    });
+    // columna derecha
+    const cx = mx + mw + 50, cwid = W - M - cx; let y = my;
+    c.fillStyle = "#1d2733"; c.font = `700 27px ${F}`; c.fillText("Ubicación en Paraguay", cx, y + 26);
+    const svg = document.getElementById("svgubic").cloneNode(true); svg.setAttribute("xmlns", "http://www.w3.org/2000/svg"); svg.setAttribute("viewBox", "0 0 150 150"); svg.setAttribute("width", "600"); svg.setAttribute("height", "600");
+    const img = new Image(); await new Promise((ok, mal) => { img.onload = ok; img.onerror = mal; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg)); });
+    const iw = Math.min(cwid, 400); c.drawImage(img, cx, y + 40, iw, iw); c.strokeStyle = "#d9dee3"; c.strokeRect(cx, y + 40, iw, iw); y += iw + 80;
+    // cifras
+    c.fillStyle = "#f6f7f8"; c.fillRect(cx, y, cwid, 150);
+    [["Lectura elegida", nf(L) + " m"], [`Cota del agua (${sel.datum})`, nf(sel.cero + L) + " m"], ["Bajo agua fuera del cauce", nf(interp(sel.niveles, sel.ha, L), 0) + " ha"]].forEach(([kk, v], i) => {
+      const x = cx + 20 + i * (cwid - 20) / 3; c.fillStyle = "#5b6773"; c.font = `400 21px ${F}`; parrafo(c, kk, x, y + 36, (cwid - 60) / 3, 24, 2);
+      c.fillStyle = "#1d2733"; c.font = `700 34px ${F}`; c.fillText(v, x, y + 124);
+    });
+    y += 190;
+    // tabla de localidades
+    c.fillStyle = "#1d2733"; c.font = `700 25px ${F}`; c.fillText("Localidades y barrios alcanzados (INE 2022)", cx, y); y += 14;
+    const f = sel.localidades.map(q => ({...q, p: interp(sel.niveles, q.pct, L)})).filter(q => q.p >= 0.5).sort((p1, p2) => p2.p - p1.p).slice(0, 12);
+    c.font = `600 20px ${F}`; c.fillStyle = "#5b6773"; y += 30; c.fillText("Localidad o barrio", cx, y); c.fillText("Distrito", cx + cwid * .52, y); c.textAlign = "right"; c.fillText("Bajo agua", cx + cwid, y); c.textAlign = "left";
+    c.strokeStyle = "#d9dee3"; c.beginPath(); c.moveTo(cx, y + 10); c.lineTo(cx + cwid, y + 10); c.stroke(); y += 10;
+    if (!f.length) { y += 34; c.font = `400 22px ${F}`; c.fillText(`Ninguna localidad alcanzada con ${nf(L)} m.`, cx, y); }
+    f.forEach(q => { y += 33; c.fillStyle = "#1d2733"; c.font = `400 22px ${F}`;
+      const cort = (t, w) => { while (c.measureText(t).width > w && t.length > 3) t = t.slice(0, -2) + "…"; return t; };
+      c.fillText(cort(q.nombre, cwid * .5), cx, y); c.fillStyle = "#5b6773"; c.fillText(cort(q.distrito, cwid * .3), cx + cwid * .52, y);
+      c.textAlign = "right"; c.fillStyle = "#1d2733"; c.font = `600 22px ${F}`; c.fillText(nf(q.p, 0) + " %", cx + cwid, y); c.textAlign = "left"; });
+    y += 50;
+    // notas
+    c.fillStyle = "#1d2733"; c.font = `700 25px ${F}`; c.fillText("Método y límites", cx, y); y += 34;
+    c.fillStyle = "#3b4651"; c.font = `400 20px ${F}`;
+    y = parrafo(c, "Cota del agua = cero de la regla + lectura. Bajo agua: terreno FABDEM (10 m) por debajo de esa cota y conectado con el río. Proyección topográfica: no es un estudio hidráulico ni una alerta; no considera caudal, defensas, bombeo ni lluvia local. Error ±1 m en altura.", cx, y, cwid, 26, 6) + 10;
+    const resto = Math.floor((my + mh - y) / 26); if (resto >= 2) parrafo(c, sel.metodo + " " + sel.nota, cx, y, cwid, 26, resto);
+    // pie
+    c.fillStyle = "#5b6773"; c.font = `400 21px ${F}`;
+    const fecha = new Date().toLocaleDateString("es-PY", {day:"2-digit", month:"2-digit", year:"numeric"});
+    let yp = parrafo(c, "Fuentes: lecturas SIAGUA (MADES); terreno FABDEM v1-2 (Universidad de Bristol); cero de la regla: " + (sel.datum === "IGM" ? "tabla oficial FIUNA/FONPLATA (2003)" : "altimetría SWOT (NASA/CNES), línea de agua Sentinel-2 o tabla FIUNA/FONPLATA (2003), según la estación") + "; localidades y departamentos INE 2022; imagen Esri, Maxar, Earthstar Geographics. Proyección Web Mercator, WGS84.", M, my + mh + 44, W - 2 * M, 30, 2);
+    c.fillStyle = "#1d2733"; c.fillText(`Elaboración propia, ${fecha}. No es un producto oficial ni una alerta. Panel con lecturas actualizadas: ${location.origin + location.pathname}#${sel.id}`, M, yp + 6);
+    const url = cv.toDataURL("image/png");
+    if (modo === "png") { const aa = document.createElement("a"); aa.href = url; aa.download = `lamina_${sel.id}_${nf(L).replace(",", "_")}m.png`; document.body.appendChild(aa); aa.click(); aa.remove(); }
+    else { const im = document.getElementById("lamina"); im.src = url; await im.decode(); document.body.classList.add("imprimiendo"); window.print(); document.body.classList.remove("imprimiendo"); }
+  } catch (e) { alert("No se pudo preparar la lámina: " + e.message); }
+  finally { bot.textContent = txt; bot.disabled = false; }
+}
+
 async function iniciar() {
   const [d, l, dep] = await Promise.all([fetch("datos/estaciones.json").then(r => r.json()), fetch("datos/lecturas.json").then(r => r.ok ? r.json() : null).catch(() => null), fetch("datos/departamentos.geojson").then(r => r.json())]);
   EST = d.estaciones; NOINC = d.no_incluidas; DEP = dep;
@@ -270,7 +387,7 @@ async function iniciar() {
       img:{type:"raster", tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], tileSize:256, maxzoom:18, attribution:"Imagen: Esri, Maxar, Earthstar Geographics"},
       ref:{type:"raster", tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"], tileSize:256, maxzoom:18}},
     layers:[{id:"img", type:"raster", source:"img", paint:{"raster-saturation":-0.25}}, {id:"ref", type:"raster", source:"ref", paint:{"raster-opacity":0.8}}]},
-    bounds:[[-62.7, -27.7], [-54.2, -19.2]], attributionControl:{compact:true}});
+    bounds:[[-62.7, -27.7], [-54.2, -19.2]], attributionControl:{compact:true}, preserveDrawingBuffer:true});
   map.addControl(new maplibregl.NavigationControl({showCompass:false}), "top-right");
   map.addControl(new maplibregl.ScaleControl({unit:"metric"}), "bottom-right");
   map.on("moveend", () => sel && capas[sel.id] && rotular());
