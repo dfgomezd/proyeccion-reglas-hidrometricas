@@ -324,25 +324,25 @@ async function exportar(modo) {
     const sx = mx + mw - px - 110, sy = my + mh - 50; c.fillStyle = "rgba(255,255,255,.9)"; c.fillRect(sx - 30, sy - 44, px + 100, 66);
     c.fillStyle = "#1d2733"; c.fillRect(sx, sy, px / 2, 10); c.strokeStyle = "#1d2733"; c.lineWidth = 2; c.strokeRect(sx, sy, px, 10);
     c.font = `600 22px ${F}`; c.textAlign = "center"; c.fillText("0", sx, sy - 10); c.fillText(largo >= 1000 ? nf(largo / 1000, largo % 1000 ? 1 : 0) + " km" : largo + " m", sx + px, sy - 10);
-    // leyenda dentro del mapa
-    const items = [["#08306b", "Cauce en aguas bajas"], ["#2171b5", `Bajo agua con la lectura actual (${nf(Math.min(hoy, L))} m)`]];
-    if (L > hoy + 0.005) items.push(["#6baed6", `Se suma hasta ${nf(L)} m`]);
-    items.push(["regla", "Regla hidrométrica"]);
-    c.font = `400 24px ${F}`; const lw = Math.max(...items.map(i => c.measureText(i[1]).width)) + 90, lh = 40 * items.length + 64;
-    c.fillStyle = "rgba(255,255,255,.93)"; c.fillRect(mx + 24, my + mh - lh - 24, lw, lh);
-    c.fillStyle = "#1d2733"; c.font = `700 25px ${F}`; c.textAlign = "left"; c.fillText("Leyenda", mx + 44, my + mh - lh + 18);
-    items.forEach(([col, t], i) => {
-      const y = my + mh - lh + 46 + i * 40;
-      if (col === "regla") { c.save(); c.translate(mx + 60, y + 11); c.rotate(Math.PI / 4); c.fillStyle = "#e31a1c"; c.fillRect(-9, -9, 18, 18); c.restore(); }
-      else { c.fillStyle = col; c.globalAlpha = .8; c.fillRect(mx + 44, y, 34, 22); c.globalAlpha = 1; }
-      c.fillStyle = "#1d2733"; c.font = `400 24px ${F}`; c.fillText(t, mx + 92, y + 19);
-    });
     // columna derecha
+    c.textAlign = "left";
     const cx = mx + mw + 50, cwid = W - M - cx; let y = my;
     c.fillStyle = "#1d2733"; c.font = `700 27px ${F}`; c.fillText("Ubicación en Paraguay", cx, y + 26);
     const svg = document.getElementById("svgubic").cloneNode(true); svg.setAttribute("xmlns", "http://www.w3.org/2000/svg"); svg.setAttribute("viewBox", "0 0 150 150"); svg.setAttribute("width", "600"); svg.setAttribute("height", "600");
     const img = new Image(); await new Promise((ok, mal) => { img.onload = ok; img.onerror = mal; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg)); });
-    const iw = Math.min(cwid, 400); c.drawImage(img, cx, y + 40, iw, iw); c.strokeStyle = "#d9dee3"; c.strokeRect(cx, y + 40, iw, iw); y += iw + 80;
+    const iw = 300; c.drawImage(img, cx, y + 40, iw, iw); c.strokeStyle = "#d9dee3"; c.strokeRect(cx, y + 40, iw, iw);
+    // leyenda, al lado del recuadro de ubicación (fuera del mapa)
+    const items = [["#08306b", "Cauce en aguas bajas"], ["#2171b5", `Bajo agua con la lectura actual (${nf(Math.min(hoy, L))} m)`]];
+    if (L > hoy + 0.005) items.push(["#6baed6", `Se suma hasta ${nf(L)} m`]);
+    items.push(["regla", "Regla hidrométrica"]);
+    const lx = cx + iw + 30, lwid = cwid - iw - 30; let ly = y + 26;
+    c.fillStyle = "#1d2733"; c.font = `700 27px ${F}`; c.textAlign = "left"; c.fillText("Leyenda", lx, ly); ly += 26;
+    items.forEach(([col, t]) => {
+      if (col === "regla") { c.save(); c.translate(lx + 17, ly + 13); c.rotate(Math.PI / 4); c.fillStyle = "#e31a1c"; c.strokeStyle = "#fff"; c.lineWidth = 2; c.fillRect(-9, -9, 18, 18); c.restore(); }
+      else { c.fillStyle = col; c.globalAlpha = .8; c.fillRect(lx, ly, 34, 24); c.globalAlpha = 1; }
+      c.fillStyle = "#1d2733"; c.font = `400 22px ${F}`; ly = parrafo(c, t, lx + 48, ly + 19, lwid - 48, 26, 3) + 14;
+    });
+    y += iw + 70;
     // cifras
     c.fillStyle = "#f6f7f8"; c.fillRect(cx, y, cwid, 150);
     [["Lectura elegida", nf(L) + " m"], [`Cota del agua (${sel.datum})`, nf(sel.cero + L) + " m"], ["Bajo agua fuera del cauce", nf(interp(sel.niveles, sel.ha, L), 0) + " ha"]].forEach(([kk, v], i) => {
