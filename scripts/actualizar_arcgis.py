@@ -74,7 +74,7 @@ idr = next(i for n, i in capas.items() if "regla" in n); idl = next(i for n, i i
 upd = []
 for a in consultar(f"{svc}/{idr}", "OBJECTID,estacion,lectura,fecha,estado"):
     r = reglas.get(a["estacion"])
-    if r and (a["lectura"] != r["lectura"] or a["fecha"] != r["fecha"] or a["estado"] != r["estado"]):
+    if r and (os.environ.get("ARCGIS_FORZAR") == "1" or a["lectura"] != r["lectura"] or a["fecha"] != r["fecha"] or a["estado"] != r["estado"]):
         upd.append({"attributes": {"OBJECTID": a["OBJECTID"], **r}})
 editar(f"{svc}/{idr}", updates=upd)
 
