@@ -17,3 +17,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add datos/lecturas.json
           git diff --cached --quiet || (git commit -m "Lecturas SIAGUA $(date -u +%Y-%m-%dT%H:%MZ)" && git push)
+      - name: Pasar las lecturas al dashboard de ArcGIS Online
+        env:
+          ARCGIS_API_KEY: ${{ secrets.ARCGIS_API_KEY }}
+        run: python3 scripts/actualizar_arcgis.py
