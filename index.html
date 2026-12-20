@@ -274,7 +274,8 @@ async function iniciar() {
   map.addControl(new maplibregl.NavigationControl({showCompass:false}), "top-right");
   map.addControl(new maplibregl.ScaleControl({unit:"metric"}), "bottom-right");
   map.on("moveend", () => sel && capas[sel.id] && rotular());
-  map.on("load", () => { const h = location.hash.slice(1); elegir(EST.find(e => e.id === h) ? h : "asuncion", true); });
+  map.on("load", () => { const [h, l] = location.hash.slice(1).split("/"); elegir(EST.find(e => e.id === h) ? h : "asuncion", true);
+    if (l && !isNaN(+l.replace(",", "."))) { const n = sel.niveles; L = Math.min(Math.max(+l.replace(",", "."), n[0]), n[n.length-1]); const d = document.querySelector("#ficha input[type=range]"); if (d) d.value = L; pintar(); } });   // enlace directo: #asuncion/10
 }
 iniciar();
 </script>
