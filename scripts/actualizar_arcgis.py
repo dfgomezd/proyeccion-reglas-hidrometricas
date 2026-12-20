@@ -42,6 +42,7 @@ if not KEY:
 
 def rest(url, **p):
     p.update(f="json", token=KEY)
+    url = urllib.parse.quote(url, safe=":/%")   # el nombre del servicio lleva tildes
     r = json.load(urllib.request.urlopen(urllib.request.Request(url, data=urllib.parse.urlencode(p).encode()), timeout=180))
     if "error" in r: sys.exit(f"ArcGIS respondió con error en {url.rsplit('/', 2)[-2:]}: {r['error']}")
     return r
