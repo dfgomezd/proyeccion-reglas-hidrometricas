@@ -38,4 +38,6 @@ jobs:
           ARCGIS_FORZAR: ${{ inputs.forzar && '1' || '' }}
           ARCGIS_SUPERFICIE: ${{ inputs.superficie && '1' || '' }}
           ARCGIS_FRANJAS: ${{ inputs.franjas }}
-        run: python3 scripts/actualizar_arcgis.py
+        run: |
+          if [ -n "$ARCGIS_FRANJAS" ]; then python3 -m pip install --quiet shapely; fi
+          python3 scripts/actualizar_arcgis.py
