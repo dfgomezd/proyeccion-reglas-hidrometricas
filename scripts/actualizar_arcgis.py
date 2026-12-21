@@ -92,3 +92,21 @@ cambiar = [{"attributes": {"OBJECTID": hay[k]["OBJECTID"], "lectura": v[1]}} for
 nuevas = [{"attributes": {"estacion": k[0], "nombre": v[0], "fecha": ms(k[1]), "lectura": v[1]}} for k, v in quiero.items() if k not in hay]
 editar(f"{svc}/{idl}", adds=nuevas, updates=cambiar, deletes=borrar)
 print(f"ArcGIS: {len(upd)} reglas actualizadas; lecturas: {len(nuevas)} nuevas, {len(cambiar)} corregidas, {len(borrar)} borradas.")
+
+# Superficie: tabla que traduce lectura → cota del agua (cero + lectura) cada 1 cm, de -1 a 40 m (rango del selector).
+# Las hectáreas se interpolan solo dentro del rango calculado de cada regla; fuera de él quedan vacías.
+# Se reescribe solo si cambia la cantidad de filas o si ARCGIS_SUPERFICIE=1 (por ejemplo, tras cambiar un cero).
+ids = next((i for n, i in capas.items() if "superficie" in n), None)
+if ids is not None:
+    sup = []
+    for e in E:
+        lo, hi = e["niveles"][0], e["niveles"][-1]
+        for c in range(-100, 4001):
+            n = c / 100
+            sup.append({"attributes": dict(estacion=e["id"], nombre=e["nombre"], lectura=n, cota_agua=round(e["cero"] + n, 2),
+                                           ha=round(interp(n, e["niveles"], e["ha"])) if lo <= n <= hi else None)})
+    hay = rest(f"{svc}/{ids}/query", where="1=1", returnCountOnly="true")["count"]
+    if hay != len(sup) or os.environ.get("ARCGIS_SUPERFICIE") == "1":
+        rest(f"{svc}/{ids}/deleteFeatures", where="1=1")
+        editar(f"{svc}/{ids}", adds=sup)
+        print(f"ArcGIS: superficie reescrita ({hay} → {len(sup)} filas).")

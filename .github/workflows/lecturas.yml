@@ -8,6 +8,10 @@ on:
         description: "Reescribir las reglas en ArcGIS aunque no haya cambios (prueba de escritura)"
         type: boolean
         default: false
+      superficie:
+        description: "Reescribir la tabla de superficie (lectura → cota, cada 1 cm)"
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -28,4 +32,5 @@ jobs:
           ARCGIS_CLIENT_SECRET: ${{ secrets.ARCGIS_CLIENT_SECRET }}
           ARCGIS_API_KEY: ${{ secrets.ARCGIS_API_KEY }}
           ARCGIS_FORZAR: ${{ inputs.forzar && '1' || '' }}
+          ARCGIS_SUPERFICIE: ${{ inputs.superficie && '1' || '' }}
         run: python3 scripts/actualizar_arcgis.py
