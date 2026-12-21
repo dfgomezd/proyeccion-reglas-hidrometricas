@@ -20,16 +20,11 @@ def interp(x, xs, ys):
         if x <= xs[i]: return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1])
 
 
-def lista(e):
-    """Niveles de la lista del dashboard: metros enteros, como mucho los 10 más altos (hasta 15 m). La lista desplegable
-    muestra 10 opciones sin desplazar; el personal del MADES no tiene que buscar opciones escondidas."""
-    return [x for x in e["niveles"] if float(x).is_integer()][-10:]
-
 
 # Valores deseados (misma lógica que Panel/scripts/02_capas_arcgis.py)
 reglas, serie = {}, {}
 for e in E:
-    l = LEC.get(e["id"]) or {}
+    l = LEC.get(e["id"]) or LEC.get(e["id"].removesuffix("_defensa")) or {}   # alberdi_defensa: misma regla que alberdi
     s = l.get("serie") or e["serie"]; f, v = s[-1]
     u = {k: l.get(k, e["umbrales"][k]) for k in ("alerta", "critico", "desastre")}
     est = next((n for k, n in (("desastre", "Desastre"), ("critico", "Crítico"), ("alerta", "Alerta")) if u[k] is not None and v >= u[k]), "Normal o sin umbral")
@@ -99,27 +94,6 @@ for k in [x.strip() for x in os.environ.get("ARCGIS_FRANJAS", "").split(",") if 
     rest(f"{svc}/{idf}/deleteFeatures", where=f"estacion='{k}'")
     for i in range(0, len(nuevas), 100): editar(f"{svc}/{idf}", adds=nuevas[i:i + 100])
     print(f"ArcGIS: franjas de {k} reescritas ({antes} → {len(nuevas)}).")
-    # Mancha completa por nivel (para la lista de niveles del dashboard, que filtra por igualdad): unión de las franjas
-    # con lectura entre 0 y el nivel, en los niveles calculados de la regla. Bordes suavizados (±7 m) y simplificados (7 m)
-    # para que pese menos; lleva acumulado = nivel y lectura vacía, así no se mezcla con las franjas.
-    from shapely.geometry import shape, Polygon, MultiPolygon
-    from shapely.geometry.polygon import orient
-    from shapely.ops import unary_union
-    import shapely
-    e = next(x for x in E if x["id"] == k)
-    fr = [(f["properties"]["lectura"], shapely.transform(shape(f["geometry"]), lambda c: [merc(x, y) for x, y in c]))
-          for f in gj["features"] if f["properties"]["lectura"] >= 0]
-    acum = []
-    for n in lista(e):
-        geoms = [g for l, g in fr if l <= n]
-        if not geoms: continue
-        u = unary_union(geoms).buffer(7, join_style=1).buffer(-7, join_style=1).simplify(7)
-        polys = [p for p in (u.geoms if hasattr(u, "geoms") else [u]) if isinstance(p, Polygon) and not p.is_empty]
-        rings = [[[round(x, 1), round(y, 1)] for x, y in r.coords] for p in polys for p in [orient(p, -1.0)] for r in [p.exterior, *p.interiors]]
-        if rings: acum.append({"attributes": {"estacion": k, "nombre": nombre, "lectura": None, "tipo": "Bajo agua", "acumulado": n},
-                               "geometry": {"rings": rings, "spatialReference": {"wkid": 102100}}})
-    for i in range(0, len(acum), 5): editar(f"{svc}/{idf}", adds=acum[i:i + 5])
-    print(f"ArcGIS: {len(acum)} manchas acumuladas de {k}.")
     # localidades de la misma estación (% bajo agua por lectura), desde estaciones.json
     idq = next(i for n, i in capas.items() if "localidad" in n); e = next(x for x in E if x["id"] == k)
     pts = [{"attributes": dict(estacion=k, localidad=q["nombre"], distrito=q["distrito"], lectura=n, pct=p, ha_localidad=q["ha"]),
@@ -137,6 +111,11 @@ for a in consultar(f"{svc}/{idr}", "OBJECTID,estacion,lectura,fecha,estado,semaf
     if r and (os.environ.get("ARCGIS_FORZAR") == "1" or any(a.get(k) != r[k] for k in ("lectura", "fecha", "estado", "semaforo", "metodo"))):
         upd.append({"attributes": {"OBJECTID": a["OBJECTID"], **r}})
 editar(f"{svc}/{idr}", updates=upd)
+hay_r = {a["estacion"] for a in consultar(f"{svc}/{idr}", "estacion")}
+nuevas_r = [{"attributes": dict(estacion=e["id"], nombre=e["nombre"], rio=e.get("rio"), departamento=e["departamento"], siagua=e["siagua"], cero=e["cero"], datum=e["datum"],
+                                nivel_min=e["niveles"][0], nivel_max=e["niveles"][-1], **reglas[e["id"]]),
+             "geometry": dict(zip(("x", "y"), merc(*e["regla"])), spatialReference={"wkid": 102100})} for e in E if e["id"] not in hay_r]
+if nuevas_r: editar(f"{svc}/{idr}", adds=nuevas_r); print("ArcGIS: reglas nuevas:", ", ".join(a["attributes"]["estacion"] for a in nuevas_r))
 
 # Lecturas diarias: últimos 180 días de cada estación
 dia = lambda ms: dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).strftime("%Y-%m-%d")
@@ -165,8 +144,6 @@ if ids is not None:
             n = c / 100
             sup.append({"attributes": dict(estacion=e["id"], nombre=e["nombre"], lectura=n, cota_agua=round(e["cero"] + n, 2),
                                            ha=round(interp(n, e["niveles"], e["ha"])) if lo <= n <= hi else None,
-                                           # texto de la lista de niveles del dashboard: solo en los niveles calculados (cada 25 cm)
-                                           nivel=(f"{n:.0f} m") if n in lista(e) else None,
                                            # viviendas (puntos del Censo 2022, INE), locales educativos y puestos de salud bajo agua;
                                            # solo para las reglas que los tienen calculados (Panel/scripts/03_viviendas_bajo_agua.py)
                                            **{k: (round(interp(n, e["niveles"], e[k])) if k in e and lo <= n <= hi else None)

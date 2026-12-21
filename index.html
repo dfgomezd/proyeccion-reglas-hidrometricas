@@ -104,12 +104,13 @@ const nf = (v, d=2) => v == null || isNaN(v) ? "—" : new Intl.NumberFormat("es
 let NOINC = [], EST = [], LEC = {}, sel = null, L = null, map, etiquetas = [], marcaRegla = null, DEP = null;
 const capas = {};
 
+const lid = id => id.replace(/_defensa$/, "");   // la variante con defensa usa la misma regla
 function ultima(id) {
-  const s = (LEC[id] && LEC[id].serie) || (EST.find(e => e.id === id) || {}).serie || [];
+  const s = (LEC[lid(id)] && LEC[lid(id)].serie) || (EST.find(e => e.id === id) || {}).serie || [];
   return s.length ? {fecha: s[s.length-1][0], valor: s[s.length-1][1], previo: s.length > 1 ? s[s.length-2] : null, serie: s} : null;
 }
 function umbrales(id) {
-  const l = LEC[id], e = EST.find(x => x.id === id);
+  const l = LEC[lid(id)], e = EST.find(x => x.id === id);
   return {alerta: l ? l.alerta : e.umbrales.alerta, critico: l ? l.critico : e.umbrales.critico, desastre: l ? l.desastre : e.umbrales.desastre};
 }
 function estado(id, v) {
