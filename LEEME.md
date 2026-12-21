@@ -9,6 +9,7 @@ Elaboración propia, diciembre de 2026. No es un producto oficial ni una alerta.
 - Reglas: 20 de SIAGUA (ríos Paraguay, Paraná y Tebicuary). Las no incluidas y el motivo figuran en `datos/estaciones.json` (`no_incluidas`).
 - `datos/estaciones.json`: por estación, cero de la regla, niveles, superficie por nivel (ha, sin el cauce), porcentaje de cada localidad del INE por nivel, umbrales de SIAGUA y método.
 - `datos/lecturas.json`: lecturas diarias de SIAGUA (MADES); se actualiza cada 3 horas con `.github/workflows/lecturas.yml` y `scripts/actualizar_lecturas.py`.
+- `cateura.html`: seguimiento del vertedero Cateura (Bañado Sur, Asunción): lectura de la regla de Asunción, cota del agua y margen hasta la berma (63,00 m) y el coronamiento del dique (65,00 m) del PGA; usa `datos/lecturas.json` y `datos/cateura_piletas.geojson` (piletas trazadas con Sentinel-2).
 - `datos/departamentos.geojson`: departamentos (INE 2022), simplificados, para el recuadro de ubicación.
 
 ## Uso en ArcGIS Online (Dashboards)
