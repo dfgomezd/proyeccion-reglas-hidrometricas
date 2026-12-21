@@ -20,6 +20,12 @@ def interp(x, xs, ys):
         if x <= xs[i]: return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1])
 
 
+def lista(e):
+    """Niveles de la lista del dashboard: metros enteros, como mucho los 10 más altos (hasta 15 m). La lista desplegable
+    muestra 10 opciones sin desplazar; el personal del MADES no tiene que buscar opciones escondidas."""
+    return [x for x in e["niveles"] if float(x).is_integer()][-10:]
+
+
 # Valores deseados (misma lógica que Panel/scripts/02_capas_arcgis.py)
 reglas, serie = {}, {}
 for e in E:
@@ -104,7 +110,7 @@ for k in [x.strip() for x in os.environ.get("ARCGIS_FRANJAS", "").split(",") if 
     fr = [(f["properties"]["lectura"], shapely.transform(shape(f["geometry"]), lambda c: [merc(x, y) for x, y in c]))
           for f in gj["features"] if f["properties"]["lectura"] >= 0]
     acum = []
-    for n in [x for x in e["niveles"] if float(x).is_integer()]:   # solo metros enteros: la lista del dashboard tiene que verse entera sin desplazar
+    for n in lista(e):
         geoms = [g for l, g in fr if l <= n]
         if not geoms: continue
         u = unary_union(geoms).buffer(7, join_style=1).buffer(-7, join_style=1).simplify(7)
@@ -160,7 +166,7 @@ if ids is not None:
             sup.append({"attributes": dict(estacion=e["id"], nombre=e["nombre"], lectura=n, cota_agua=round(e["cero"] + n, 2),
                                            ha=round(interp(n, e["niveles"], e["ha"])) if lo <= n <= hi else None,
                                            # texto de la lista de niveles del dashboard: solo en los niveles calculados (cada 25 cm)
-                                           nivel=(f"{n:.0f} m") if n in e["niveles"] and float(n).is_integer() else None,
+                                           nivel=(f"{n:.0f} m") if n in lista(e) else None,
                                            # viviendas (puntos del Censo 2022, INE), locales educativos y puestos de salud bajo agua;
                                            # solo para las reglas que los tienen calculados (Panel/scripts/03_viviendas_bajo_agua.py)
                                            **{k: (round(interp(n, e["niveles"], e[k])) if k in e and lo <= n <= hi else None)
