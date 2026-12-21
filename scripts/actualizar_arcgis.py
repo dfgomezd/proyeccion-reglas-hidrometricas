@@ -72,6 +72,28 @@ info = rest(svc)
 capas = {c["name"].lower(): c["id"] for c in info.get("layers", []) + info.get("tables", [])}
 idr = next(i for n, i in capas.items() if "regla" in n); idl = next(i for n, i in capas.items() if "lectura" in n)
 
+# Franjas: reescribe los polígonos de las estaciones pedidas (ARCGIS_FRANJAS=asuncion,concepcion) desde datos/<estacion>.geojson
+import math
+def merc(x, y): return [round(x * 20037508.342789244 / 180, 2), round(math.log(math.tan((90 + y) * math.pi / 360)) * 6378137, 2)]
+def anillos(g):
+    out = []
+    for poly in ([g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]):
+        for j, ring in enumerate(poly):
+            pts = [merc(x, y) for x, y in ring]
+            a = sum(pts[i][0] * pts[i + 1][1] - pts[i + 1][0] * pts[i][1] for i in range(len(pts) - 1))   # > 0: antihorario
+            if (j == 0) == (a > 0): pts.reverse()   # ArcGIS: exterior horario, huecos antihorarios
+            out.append(pts)
+    return out
+for k in [x.strip() for x in os.environ.get("ARCGIS_FRANJAS", "").split(",") if x.strip()]:
+    idf = next(i for n, i in capas.items() if "franja" in n); nombre = next(e["nombre"] for e in E if e["id"] == k)
+    gj = json.load(open(os.path.join(RAIZ, "datos", f"{k}.geojson")))
+    nuevas = [{"attributes": {"estacion": k, "nombre": nombre, "lectura": f["properties"]["lectura"], "tipo": "Cauce en aguas bajas" if f["properties"]["lectura"] < 0 else "Bajo agua"},
+               "geometry": {"rings": anillos(f["geometry"]), "spatialReference": {"wkid": 102100}}} for f in gj["features"]]
+    antes = rest(f"{svc}/{idf}/query", where=f"estacion='{k}'", returnCountOnly="true")["count"]
+    rest(f"{svc}/{idf}/deleteFeatures", where=f"estacion='{k}'")
+    for i in range(0, len(nuevas), 100): editar(f"{svc}/{idf}", adds=nuevas[i:i + 100])
+    print(f"ArcGIS: franjas de {k} reescritas ({antes} → {len(nuevas)}).")
+
 # Reglas: un punto por estación
 upd = []
 for a in consultar(f"{svc}/{idr}", "OBJECTID,estacion,lectura,fecha,estado,semaforo"):

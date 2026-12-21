@@ -12,6 +12,10 @@ on:
         description: "Reescribir la tabla de superficie (lectura → cota, cada 1 cm)"
         type: boolean
         default: false
+      franjas:
+        description: "Reescribir las franjas de estas estaciones (ids separados por comas, p. ej. asuncion)"
+        type: string
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -33,4 +37,5 @@ jobs:
           ARCGIS_API_KEY: ${{ secrets.ARCGIS_API_KEY }}
           ARCGIS_FORZAR: ${{ inputs.forzar && '1' || '' }}
           ARCGIS_SUPERFICIE: ${{ inputs.superficie && '1' || '' }}
+          ARCGIS_FRANJAS: ${{ inputs.franjas }}
         run: python3 scripts/actualizar_arcgis.py
