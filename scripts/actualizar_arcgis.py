@@ -137,7 +137,11 @@ if ids is not None:
         for c in range(-100, 4001):
             n = c / 100
             sup.append({"attributes": dict(estacion=e["id"], nombre=e["nombre"], lectura=n, cota_agua=round(e["cero"] + n, 2),
-                                           ha=round(interp(n, e["niveles"], e["ha"])) if lo <= n <= hi else None)})
+                                           ha=round(interp(n, e["niveles"], e["ha"])) if lo <= n <= hi else None,
+                                           # viviendas (puntos del Censo 2022, INE), locales educativos y puestos de salud bajo agua;
+                                           # solo para las reglas que los tienen calculados (Panel/scripts/03_viviendas_bajo_agua.py)
+                                           **{k: (round(interp(n, e["niveles"], e[k])) if k in e and lo <= n <= hi else None)
+                                              for k in ("viviendas", "educativos", "salud")})})
     hay = rest(f"{svc}/{ids}/query", where="1=1", returnCountOnly="true")["count"]
     if hay != len(sup) or os.environ.get("ARCGIS_SUPERFICIE") == "1":
         rest(f"{svc}/{ids}/deleteFeatures", where="1=1")
