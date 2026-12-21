@@ -72,7 +72,7 @@ info = rest(svc)
 capas = {c["name"].lower(): c["id"] for c in info.get("layers", []) + info.get("tables", [])}
 idr = next(i for n, i in capas.items() if "regla" in n); idl = next(i for n, i in capas.items() if "lectura" in n)
 
-# Franjas: reescribe los polígonos de las estaciones pedidas (ARCGIS_FRANJAS=asuncion,concepcion) desde datos/<estacion>.geojson
+# Franjas y localidades: reescribe los polígonos y los puntos de las estaciones pedidas (ARCGIS_FRANJAS=asuncion,concepcion) desde datos/<estacion>.geojson
 import math
 def merc(x, y): return [round(x * 20037508.342789244 / 180, 2), round(math.log(math.tan((90 + y) * math.pi / 360)) * 6378137, 2)]
 def anillos(g):
@@ -93,6 +93,15 @@ for k in [x.strip() for x in os.environ.get("ARCGIS_FRANJAS", "").split(",") if 
     rest(f"{svc}/{idf}/deleteFeatures", where=f"estacion='{k}'")
     for i in range(0, len(nuevas), 100): editar(f"{svc}/{idf}", adds=nuevas[i:i + 100])
     print(f"ArcGIS: franjas de {k} reescritas ({antes} → {len(nuevas)}).")
+    # localidades de la misma estación (% bajo agua por lectura), desde estaciones.json
+    idq = next(i for n, i in capas.items() if "localidad" in n); e = next(x for x in E if x["id"] == k)
+    pts = [{"attributes": dict(estacion=k, localidad=q["nombre"], distrito=q["distrito"], lectura=n, pct=p, ha_localidad=q["ha"]),
+            "geometry": dict(zip(("x", "y"), merc(q["lon"], q["lat"])), spatialReference={"wkid": 102100})}
+           for q in e["localidades"] for n, p in zip(e["niveles"], q["pct"]) if p >= 0.5]
+    antes = rest(f"{svc}/{idq}/query", where=f"estacion='{k}'", returnCountOnly="true")["count"]
+    rest(f"{svc}/{idq}/deleteFeatures", where=f"estacion='{k}'")
+    editar(f"{svc}/{idq}", adds=pts)
+    print(f"ArcGIS: localidades de {k} reescritas ({antes} → {len(pts)}).")
 
 # Reglas: un punto por estación
 upd = []
