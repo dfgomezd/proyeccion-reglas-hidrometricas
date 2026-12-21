@@ -29,7 +29,7 @@ for e in E:
     est = next((n for k, n in (("desastre", "Desastre"), ("critico", "Crítico"), ("alerta", "Alerta")) if u[k] is not None and v >= u[k]), "Normal o sin umbral")
     # Semáforo con los umbrales de SIAGUA; sin umbrales publicados (o estación automática) queda en blanco.
     sem = {"Desastre": "🔴 Desastre", "Crítico": "🟠 Crítico", "Alerta": "🟡 Alerta"}.get(est) or ("🟢 Normal" if u["alerta"] is not None else "⚪ Sin umbral")
-    reglas[e["id"]] = dict(lectura=v, fecha=f, cota_agua=round(e["cero"] + v, 2), ha_actual=round(interp(v, e["niveles"], e["ha"])), estado=est, semaforo=sem, **u)
+    reglas[e["id"]] = dict(lectura=v, fecha=f, cota_agua=round(e["cero"] + v, 2), ha_actual=round(interp(v, e["niveles"], e["ha"])), estado=est, semaforo=sem, metodo=(e["metodo"] + " " + e["nota"]).strip()[:1000], **u)
     serie[e["id"]] = {(e["id"], d): (e["nombre"], x) for d, x in s[-180:]}
 
 if not KEY and CID and CSEC:   # token de aplicación (dura 2 semanas; se pide uno nuevo en cada corrida)
@@ -105,9 +105,9 @@ for k in [x.strip() for x in os.environ.get("ARCGIS_FRANJAS", "").split(",") if 
 
 # Reglas: un punto por estación
 upd = []
-for a in consultar(f"{svc}/{idr}", "OBJECTID,estacion,lectura,fecha,estado,semaforo"):
+for a in consultar(f"{svc}/{idr}", "OBJECTID,estacion,lectura,fecha,estado,semaforo,metodo"):
     r = reglas.get(a["estacion"])
-    if r and (os.environ.get("ARCGIS_FORZAR") == "1" or any(a.get(k) != r[k] for k in ("lectura", "fecha", "estado", "semaforo"))):
+    if r and (os.environ.get("ARCGIS_FORZAR") == "1" or any(a.get(k) != r[k] for k in ("lectura", "fecha", "estado", "semaforo", "metodo"))):
         upd.append({"attributes": {"OBJECTID": a["OBJECTID"], **r}})
 editar(f"{svc}/{idr}", updates=upd)
 
