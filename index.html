@@ -59,6 +59,13 @@
   footer { padding:12px 18px 18px; font-size:11.5px; color:var(--gris); line-height:1.5; }
   a { color:var(--azul); }
   @media (max-width: 860px) { #app { grid-template-columns:1fr; grid-template-rows:55vh auto; height:auto; } #mapa { grid-row:1; height:55vh; } #lado { grid-row:2; border-right:none; } #ubic { display:none; } }
+  #bienv { max-width:560px; width:calc(100% - 32px); border:none; border-radius:10px; padding:22px 24px 18px; color:var(--tinta); box-shadow:0 10px 40px rgba(0,0,0,.25); font-size:14px; line-height:1.5; }
+  #bienv::backdrop { background:rgba(29,39,51,.55); }
+  #bienv h2 { font-size:17px; text-transform:none; letter-spacing:0; color:var(--tinta); margin:0 0 10px; font-weight:700; }
+  #bienv ul { padding-left:18px; margin:8px 0; } #bienv li { margin:4px 0; }
+  #bienv .pie { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:14px; flex-wrap:wrap; }
+  #bienv label { font-size:13px; color:var(--gris); cursor:pointer; }
+  #bienv button { font:inherit; font-weight:600; padding:7px 18px; border:none; border-radius:6px; background:var(--azul); color:#fff; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -404,6 +411,26 @@ async function iniciar() {
     if (l && !isNaN(+l.replace(",", "."))) { const n = sel.niveles; L = Math.min(Math.max(+l.replace(",", "."), n[0]), n[n.length-1]); const d = document.querySelector("#ficha input[type=range]"); if (d) d.value = L; pintar(); } });   // enlace directo: #asuncion/10
 }
 iniciar();
+</script>
+<dialog id="bienv" aria-labelledby="bienvT">
+  <h2 id="bienvT">Proyección del nivel del río: método y límites</h2>
+  <p style="margin:0 0 6px">Este panel muestra la superficie que quedaría bajo agua con una lectura de la regla hidrométrica, proyectada sobre el terreno. Es una proyección topográfica: no es un estudio hidráulico, un pronóstico ni una alerta oficial.</p>
+  <ul>
+    <li><b>Terreno:</b> FABDEM, modelo global de unos 30 m de resolución. El error vertical es del orden de ±1 m. No registra muros, terraplenes ni rellenos; donde hay cotas de proyecto de obras (MOPC, Municipalidad), se incorporan sin verificación en obra.</li>
+    <li><b>Cotas:</b> el terreno se llevó al sistema de referencia del cero de cada regla: IGM donde hay cero oficial, EGM2008 donde el cero se estimó con altimetría satelital. Los resultados se contrastaron con imágenes Sentinel-1, Sentinel-2 y CBERS-4 y con altimetría SWOT.</li>
+    <li><b>No considera</b> caudal, lluvia local, desagües, compuertas ni bombeo.</li>
+    <li><b>Lecturas:</b> SIAGUA (MADES).</li>
+  </ul>
+  <p style="margin:6px 0 0">Sirve como orientación para planificar. Los avisos oficiales y la verificación en terreno prevalecen sobre esta proyección.</p>
+  <div class="pie"><label><input type="checkbox" id="bienvNo"> No volver a mostrar</label><button type="button" id="bienvOk" autofocus>Entendido</button></div>
+</dialog>
+<script>
+  (function () {
+    const d = document.getElementById("bienv"), K = "bienvenida_metodo_v1";
+    let visto = false; try { visto = localStorage.getItem(K) === "1"; } catch (e) {}
+    document.getElementById("bienvOk").onclick = () => { if (document.getElementById("bienvNo").checked) { try { localStorage.setItem(K, "1"); } catch (e) {} } d.close(); };
+    if (!visto && d.showModal) d.showModal();
+  })();
 </script>
 </body>
 </html>
