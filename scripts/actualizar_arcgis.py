@@ -116,6 +116,16 @@ nuevas_r = [{"attributes": dict(estacion=e["id"], rio=e.get("rio"), departamento
                                 nivel_min=e["niveles"][0], nivel_max=e["niveles"][-1], **reglas[e["id"]]),
              "geometry": dict(zip(("x", "y"), merc(*e["regla"])), spatialReference={"wkid": 102100})} for e in E if e["id"] not in hay_r]
 if nuevas_r: editar(f"{svc}/{idr}", adds=nuevas_r); print("ArcGIS: reglas nuevas:", ", ".join(a["attributes"]["estacion"] for a in nuevas_r))
+# Orden del selector del dashboard (ordena por OBJECTID): si los puntos no siguen el orden de estaciones.json (las variantes con defensa,
+# junto a su regla), se vuelven a crear en ese orden con los mismos atributos y geometría, y después se borran los anteriores (22-dic).
+orden_id = [e["id"] for e in E]
+act = rest(f"{svc}/{idr}/query", where="1=1", outFields="*", returnGeometry="true", orderByFields="OBJECTID")["features"]
+if [a["attributes"]["estacion"] for a in act] != [k for k in orden_id if k in {a["attributes"]["estacion"] for a in act}]:
+    viejos = [a["attributes"]["OBJECTID"] for a in act]
+    por_id = {a["attributes"]["estacion"]: a for a in act}
+    rehechas = [{"attributes": {k: v for k, v in por_id[k_]["attributes"].items() if k not in ("OBJECTID", "GlobalID")}, "geometry": por_id[k_]["geometry"]} for k_ in orden_id if k_ in por_id]
+    rehechas += [{"attributes": {k: v for k, v in a["attributes"].items() if k not in ("OBJECTID", "GlobalID")}, "geometry": a["geometry"]} for a in act if a["attributes"]["estacion"] not in orden_id]
+    editar(f"{svc}/{idr}", adds=rehechas); editar(f"{svc}/{idr}", deletes=viejos); print("ArcGIS: reglas reordenadas como en estaciones.json.")
 
 # Lecturas diarias: últimos 180 días de cada estación
 dia = lambda ms: dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).strftime("%Y-%m-%d")
