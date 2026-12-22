@@ -30,7 +30,7 @@ for e in E:
     est = next((n for k, n in (("desastre", "Desastre"), ("critico", "Crítico"), ("alerta", "Alerta")) if u[k] is not None and v >= u[k]), "Normal o sin umbral")
     # Semáforo con los umbrales de SIAGUA; sin umbrales publicados (o estación automática) queda en blanco.
     sem = {"Desastre": "🔴 Desastre", "Crítico": "🟠 Crítico", "Alerta": "🟡 Alerta"}.get(est) or ("🟢 Normal" if u["alerta"] is not None else "⚪ Sin umbral")
-    reglas[e["id"]] = dict(lectura=v, fecha=f, cota_agua=round(e["cero"] + v, 2), ha_actual=round(interp(v, e["niveles"], e["ha"])), estado=est, semaforo=sem, metodo=(e["metodo"] + " " + e["nota"]).strip()[:1000], **u)
+    reglas[e["id"]] = dict(nombre=e["nombre"], lectura=v, fecha=f, cota_agua=round(e["cero"] + v, 2), ha_actual=round(interp(v, e["niveles"], e["ha"])), estado=est, semaforo=sem, metodo=(e["metodo"] + " " + e["nota"]).strip()[:1000], **u)
     serie[e["id"]] = {(e["id"], d): (e["nombre"], x) for d, x in s[-180:]}
 
 if not KEY and CID and CSEC:   # token de aplicación (dura 2 semanas; se pide uno nuevo en cada corrida)
@@ -106,13 +106,13 @@ for k in [x.strip() for x in os.environ.get("ARCGIS_FRANJAS", "").split(",") if 
 
 # Reglas: un punto por estación
 upd = []
-for a in consultar(f"{svc}/{idr}", "OBJECTID,estacion,lectura,fecha,estado,semaforo,metodo"):
+for a in consultar(f"{svc}/{idr}", "OBJECTID,estacion,nombre,lectura,fecha,estado,semaforo,metodo"):
     r = reglas.get(a["estacion"])
-    if r and (os.environ.get("ARCGIS_FORZAR") == "1" or any(a.get(k) != r[k] for k in ("lectura", "fecha", "estado", "semaforo", "metodo"))):
+    if r and (os.environ.get("ARCGIS_FORZAR") == "1" or any(a.get(k) != r[k] for k in ("nombre", "lectura", "fecha", "estado", "semaforo", "metodo"))):
         upd.append({"attributes": {"OBJECTID": a["OBJECTID"], **r}})
 editar(f"{svc}/{idr}", updates=upd)
 hay_r = {a["estacion"] for a in consultar(f"{svc}/{idr}", "estacion")}
-nuevas_r = [{"attributes": dict(estacion=e["id"], nombre=e["nombre"], rio=e.get("rio"), departamento=e["departamento"], siagua=e["siagua"], cero=e["cero"], datum=e["datum"],
+nuevas_r = [{"attributes": dict(estacion=e["id"], rio=e.get("rio"), departamento=e["departamento"], siagua=e["siagua"], cero=e["cero"], datum=e["datum"],
                                 nivel_min=e["niveles"][0], nivel_max=e["niveles"][-1], **reglas[e["id"]]),
              "geometry": dict(zip(("x", "y"), merc(*e["regla"])), spatialReference={"wkid": 102100})} for e in E if e["id"] not in hay_r]
 if nuevas_r: editar(f"{svc}/{idr}", adds=nuevas_r); print("ArcGIS: reglas nuevas:", ", ".join(a["attributes"]["estacion"] for a in nuevas_r))
@@ -122,12 +122,12 @@ dia = lambda ms: dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).strftime(
 ms = lambda d: int(dt.datetime.strptime(d, "%Y-%m-%d").replace(tzinfo=dt.timezone.utc).timestamp() * 1000)
 quiero = {k: v for s in serie.values() for k, v in s.items()}
 hay = {}
-for a in consultar(f"{svc}/{idl}", "OBJECTID,estacion,fecha,lectura"):
+for a in consultar(f"{svc}/{idl}", "OBJECTID,estacion,nombre,fecha,lectura"):
     k = (a["estacion"], dia(a["fecha"])) if a["fecha"] is not None else None
     if k in hay or k not in quiero: hay.setdefault(("borrar", a["OBJECTID"]), a["OBJECTID"])
     else: hay[k] = a
 borrar = [v for k, v in hay.items() if k[0] == "borrar"]
-cambiar = [{"attributes": {"OBJECTID": hay[k]["OBJECTID"], "lectura": v[1]}} for k, v in quiero.items() if k in hay and hay[k]["lectura"] != v[1]]
+cambiar = [{"attributes": {"OBJECTID": hay[k]["OBJECTID"], "nombre": v[0], "lectura": v[1]}} for k, v in quiero.items() if k in hay and (hay[k]["lectura"] != v[1] or hay[k].get("nombre") != v[0])]
 nuevas = [{"attributes": {"estacion": k[0], "nombre": v[0], "fecha": ms(k[1]), "lectura": v[1]}} for k, v in quiero.items() if k not in hay]
 editar(f"{svc}/{idl}", adds=nuevas, updates=cambiar, deletes=borrar)
 print(f"ArcGIS: {len(upd)} reglas actualizadas; lecturas: {len(nuevas)} nuevas, {len(cambiar)} corregidas, {len(borrar)} borradas.")
