@@ -1,7 +1,7 @@
 name: Actualizar lecturas de SIAGUA
 on:
   schedule:
-    - cron: "15 * * * *"   # cada hora
+    - cron: "7,37 * * * *"   # cada media hora, fuera del minuto 0: GitHub demora o salta las tareas programadas cuando hay carga (en dic-2026 corría cada 4–6 h)
   workflow_dispatch:
     inputs:
       forzar:
