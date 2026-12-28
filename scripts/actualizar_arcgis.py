@@ -104,7 +104,12 @@ for k in [x.strip() for x in os.environ.get("ARCGIS_FRANJAS", "").split(",") if 
     editar(f"{svc}/{idq}", adds=pts)
     print(f"ArcGIS: localidades de {k} reescritas ({antes} → {len(pts)}).")
 
-# Reglas: un punto por estación
+# Reglas: un punto por estación. FUERA_DASHBOARD: variantes que no se ofrecen en el selector (siguen en el panel web y en las otras capas).
+# «Pilar, sin la defensa» se sacó el 28-dic: la defensa existe y la versión sin ella se leía como la ciudad inundada.
+FUERA_DASHBOARD = {"pilar"}
+for k in FUERA_DASHBOARD:
+    if rest(f"{svc}/{idr}/query", where=f"estacion='{k}'", returnCountOnly="true")["count"]:
+        rest(f"{svc}/{idr}/deleteFeatures", where=f"estacion='{k}'"); print(f"ArcGIS: regla {k} quitada del selector.")
 upd = []
 for a in consultar(f"{svc}/{idr}", "OBJECTID,estacion,nombre,lectura,fecha,estado,semaforo,metodo"):
     r = reglas.get(a["estacion"])
@@ -114,11 +119,11 @@ editar(f"{svc}/{idr}", updates=upd)
 hay_r = {a["estacion"] for a in consultar(f"{svc}/{idr}", "estacion")}
 nuevas_r = [{"attributes": dict(estacion=e["id"], rio=e.get("rio"), departamento=e["departamento"], siagua=e["siagua"], cero=e["cero"], datum=e["datum"],
                                 nivel_min=e["niveles"][0], nivel_max=e["niveles"][-1], **reglas[e["id"]]),
-             "geometry": dict(zip(("x", "y"), merc(*e["regla"])), spatialReference={"wkid": 102100})} for e in E if e["id"] not in hay_r]
+             "geometry": dict(zip(("x", "y"), merc(*e["regla"])), spatialReference={"wkid": 102100})} for e in E if e["id"] not in hay_r and e["id"] not in FUERA_DASHBOARD]
 if nuevas_r: editar(f"{svc}/{idr}", adds=nuevas_r); print("ArcGIS: reglas nuevas:", ", ".join(a["attributes"]["estacion"] for a in nuevas_r))
 # Orden del selector del dashboard (ordena por OBJECTID): si los puntos no siguen el orden de estaciones.json (las variantes con defensa,
 # junto a su regla), se vuelven a crear en ese orden con los mismos atributos y geometría, y después se borran los anteriores (22-dic).
-orden_id = ["asuncion"] + [e["id"] for e in E if e["id"] != "asuncion"]   # Asunción primero: el selector arranca en la primera (pedido del 23-dic); el resto, de aguas arriba a aguas abajo
+orden_id = ["asuncion"] + [e["id"] for e in E if e["id"] not in ("asuncion", *FUERA_DASHBOARD)]   # Asunción primero: el selector arranca en la primera (pedido del 23-dic); el resto, de aguas arriba a aguas abajo
 act = rest(f"{svc}/{idr}/query", where="1=1", outFields="*", returnGeometry="true", orderByFields="OBJECTID")["features"]
 if [a["attributes"]["estacion"] for a in act] != [k for k in orden_id if k in {a["attributes"]["estacion"] for a in act}]:
     viejos = [a["attributes"]["OBJECTID"] for a in act]
