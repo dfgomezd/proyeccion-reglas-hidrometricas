@@ -395,9 +395,11 @@ async function exportar(modo) {
   finally { if (restaurar) restaurar(); bot.textContent = txt; bot.disabled = false; }
 }
 
+// Variantes sin defensa que no se ofrecen (28-dic): la defensa existe y la versión sin ella se leía como la ciudad inundada. Los datos siguen en estaciones.json.
+const OCULTAS = ["pilar", "alberdi"];
 async function iniciar() {
   const [d, l, dep] = await Promise.all([fetch("datos/estaciones.json").then(r => r.json()), fetch("datos/lecturas.json").then(r => r.ok ? r.json() : null).catch(() => null), fetch("datos/departamentos.geojson").then(r => r.json())]);
-  EST = d.estaciones; NOINC = d.no_incluidas; DEP = dep;
+  EST = d.estaciones.filter(e => !OCULTAS.includes(e.id)); NOINC = d.no_incluidas; DEP = dep;
   if (l) { LEC = l.estaciones || {}; const a = new Date(l.actualizado); document.getElementById("act").textContent = "Última consulta: " + a.toLocaleString("es-PY", {dateStyle:"short", timeStyle:"short"}); }
   const m = location.hostname.match(/^([^.]+)\.github\.io$/); if (m) document.getElementById("repo").href = `https://github.com/${m[1]}/${location.pathname.split("/")[1]}`; else document.getElementById("repo").style.display = "none";
   map = new maplibregl.Map({container:"map", style:{version:8, sources:{
@@ -408,7 +410,7 @@ async function iniciar() {
   map.addControl(new maplibregl.NavigationControl({showCompass:false}), "top-right");
   map.addControl(new maplibregl.ScaleControl({unit:"metric"}), "bottom-right");
   map.on("moveend", () => sel && capas[sel.id] && rotular());
-  map.on("load", () => { const [h, l] = location.hash.slice(1).split("/"); elegir(EST.find(e => e.id === h) ? h : "asuncion", true);
+  map.on("load", () => { let [h, l] = location.hash.slice(1).split("/"); if (OCULTAS.includes(h)) h += "_defensa"; elegir(EST.find(e => e.id === h) ? h : "asuncion", true);
     if (l && !isNaN(+l.replace(",", "."))) { const n = sel.niveles; L = Math.min(Math.max(+l.replace(",", "."), n[0]), n[n.length-1]); const d = document.querySelector("#ficha input[type=range]"); if (d) d.value = L; pintar(); } });   // enlace directo: #asuncion/10
 }
 iniciar();

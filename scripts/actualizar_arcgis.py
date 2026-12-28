@@ -105,8 +105,8 @@ for k in [x.strip() for x in os.environ.get("ARCGIS_FRANJAS", "").split(",") if 
     print(f"ArcGIS: localidades de {k} reescritas ({antes} → {len(pts)}).")
 
 # Reglas: un punto por estación. FUERA_DASHBOARD: variantes que no se ofrecen en el selector (siguen en el panel web y en las otras capas).
-# «Pilar, sin la defensa» se sacó el 28-dic: la defensa existe y la versión sin ella se leía como la ciudad inundada.
-FUERA_DASHBOARD = {"pilar"}
+# «Pilar, sin la defensa» y «Alberdi, sin la defensa» se sacaron el 28-dic: la defensa existe y la versión sin ella se leía como la ciudad inundada.
+FUERA_DASHBOARD = {"pilar", "alberdi"}
 for k in FUERA_DASHBOARD:
     if rest(f"{svc}/{idr}/query", where=f"estacion='{k}'", returnCountOnly="true")["count"]:
         rest(f"{svc}/{idr}/deleteFeatures", where=f"estacion='{k}'"); print(f"ArcGIS: regla {k} quitada del selector.")
