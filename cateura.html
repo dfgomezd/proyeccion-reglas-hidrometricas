@@ -109,7 +109,7 @@
     <div class="caja" style="grid-column:1 / -1">
       <h2>Ubicación</h2>
       <div id="mapa"><div id="map"></div><div id="ubic"><div class="tt">Paraguay</div><svg id="ubic-svg" width="120" height="120"></svg></div></div>
-      <div class="nota" style="margin-top:6px">Contorno de las piletas de lixiviados trazado sobre imágenes Sentinel-2 (2-oct, 26-oct y 13-nov de 2026; 4,4 ha en total). Imagen de fondo Esri World Imagery.</div>
+      <div class="nota" style="margin-top:6px">Contornos trazados sobre imágenes Sentinel-2 (2-oct, 26-oct y 13-nov de 2026): pileta de lixiviados (1,65 ha, en amarillo) y piletas de descarga pluvial y cloacal (1,95 y 0,79 ha, en celeste). Imagen de fondo Esri World Imagery.</div>
     </div>
   </div>
 
@@ -273,10 +273,12 @@ function traducir() {
   map.on("load", async () => {
     const p = await fetch("datos/cateura_piletas.geojson").then(r => r.json());
     map.addSource("p", { type:"geojson", data:p });
-    map.addLayer({ id:"p-f", type:"fill", source:"p", paint:{ "fill-color":"#ffd400", "fill-opacity":.18 } });
-    map.addLayer({ id:"p-l", type:"line", source:"p", paint:{ "line-color":"#ffd400", "line-width":2 } });
-    const e = document.createElement("div"); e.className = "etq"; e.innerHTML = "Piletas de lixiviados<br>terreno ≈ 60,4 m";
+    map.addLayer({ id:"p-f", type:"fill", source:"p", paint:{ "fill-color":["match", ["get", "nombre"], "Pileta de lixiviados", "#ffd400", "#7fd3ff"], "fill-opacity":.18 } });
+    map.addLayer({ id:"p-l", type:"line", source:"p", paint:{ "line-color":["match", ["get", "nombre"], "Pileta de lixiviados", "#ffd400", "#7fd3ff"], "line-width":2 } });
+    const e = document.createElement("div"); e.className = "etq"; e.innerHTML = "Pileta de lixiviados<br>terreno ≈ 60,4 m";
     new maplibregl.Marker({ element:e, anchor:"bottom" }).setLngLat([-57.6464, -25.3296]).addTo(map);
+    const d = document.createElement("div"); d.className = "etq"; d.innerHTML = "Piletas de descarga<br>pluvial y cloacal";
+    new maplibregl.Marker({ element:d, anchor:"top" }).setLngLat([-57.6458, -25.3338]).addTo(map);
     const v = document.createElement("div"); v.className = "etq"; v.textContent = "Vertedero Cateura";
     new maplibregl.Marker({ element:v }).setLngLat([-57.6420, -25.3290]).addTo(map);
   });
